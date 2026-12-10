@@ -4,20 +4,16 @@ on:
   workflow_dispatch:
     inputs:
       ghidra_version:
-        description: 'Ghidra version to build (e.g., Ghidra_12.2_build)'
+        description: 'Ghidra version to build'
         required: true
         default: 'Ghidra_12.2_build'
       release_date:
-        description: 'Release date (e.g., 20261016)'
+        description: 'Release date'
         required: true
         default: '20261016'
 
   push:
     branches: [master]
-
-env:
-  GHIDRA_VERSION: ${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}
-  RELEASE_DATE: ${{ github.event.inputs.release_date || '20261016' }}
 
 jobs:
   build:
@@ -46,28 +42,13 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y \
-            qemu-user-static \
-            binfmt-support \
-            unzip \
-            wget \
-            curl \
-            git \
-            python3 \
-            python3-venv \
-            build-essential \
-            libx11-dev:arm64 \
-            libxext-dev:arm64 \
-            libxrender-dev:arm64 \
-            libxtst-dev:arm64 \
-            libxi-dev:arm64 \
-            libfreetype6-dev:arm64 \
-            libfontconfig1-dev:arm64 \
-            gradle
+          sudo apt-get install -y qemu-user-static binfmt-support unzip wget curl git python3 python3-venv build-essential gradle libx11-dev:arm64 libxext-dev:arm64 libxrender-dev:arm64 libxtst-dev:arm64 libxi-dev:arm64 libfreetype6-dev:arm64 libfontconfig1-dev:arm64
 
       - name: Download Ghidra source
         id: download
         run: |
+          GHIDRA_VERSION="${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}"
+          RELEASE_DATE="${{ github.event.inputs.release_date || '20261016' }}"
           GHIDRA_ZIP="ghidra_${GHIDRA_VERSION}_PUBLIC_${RELEASE_DATE}.zip"
           GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_VERSION}/${GHIDRA_ZIP}"
           echo "Downloading from: $GHIDRA_URL"
@@ -90,6 +71,7 @@ jobs:
 
       - name: Verify and package
         working-directory: ${{ steps.download.outputs.extracted_dir }}
+        id: package
         run: |
           DIST_DIR=$(find build/dist -maxdepth 1 -type d -name "ghidra*" | head -1)
           if [ ! -d "$DIST_DIR" ]; then
@@ -109,6 +91,7 @@ for ext in "$GHIDRA_INSTALL_DIR/Extensions"/*/ghidra_*.jar; do [ -f "$ext" ] && 
 exec java "${JVM_OPTS[@]}" --module-path "$MODULE_PATH" --add-modules ghidra ghidra.app.util.headless.AnalyzeHeadless "$@"
 EOF
           chmod +x "$CLI_DIR/ghidra-cli"
+          GHIDRA_VERSION="${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}"
           VERSION="${GHIDRA_VERSION//_/-}"
           ARCHIVE_NAME="ghidra-cli-${VERSION}-aarch64-linux.tar.gz"
           tar -czf "$ARCHIVE_NAME" "$CLI_DIR"
@@ -118,5 +101,5 @@ EOF
         uses: actions/upload-artifact@v4
         with:
           name: ghidra-cli-aarch64
-          path: ${{ steps.download.outputs.extracted_dir }}/${{ steps.verify_and_package.outputs.archive_path }}
+          path: ${{ steps.download.outputs.extracted_dir }}/${{ steps.package.outputs.archive_path }}
           retention-days: 30
