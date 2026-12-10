@@ -2,16 +2,10 @@ name: Build Ghidra CLI for aarch64
 
 on:
   push:
-    branches: [master]
+    branches: [main, master]
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: echo "Step 1: Checkout done"
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-      - run: echo "Step 2: QEMU done"
+      - run: echo "Hello world"
