@@ -77,4 +77,4 @@ Edit `.github/workflows/build-aarch64.yml` to:
 ## License
 
 Ghidra is released under the [Apache 2.0 License](https://github.com/NationalSecurityAgency/ghidra/blob/master/LICENSE).
-This build configuration is provided as-is.
+This build configuration is provided as-is.# Trigger workflow
