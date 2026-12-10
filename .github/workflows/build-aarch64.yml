@@ -40,7 +40,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y unzip wget curl git python3 python3-venv build-essential gradle || true
 
-      - name: Download Ghidra source
+      - name: Download and prepare Ghidra
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
+          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
         run: |
           # User's URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
           GHIDRA_VERSION="Ghidra_12.2_build"
@@ -52,14 +55,8 @@ jobs:
           unzip -q "$GHIDRA_ZIP" -d ghidra-source
           EXTRACTED_DIR=$(find ghidra-source -maxdepth 1 -type d -name "ghidra*" | head -1)
           echo "Extracted to: $EXTRACTED_DIR"
-          echo "EXTRACTED_DIR=$EXTRACTED_DIR" >> $GITHUB_ENV
-
-      - name: Prepare Gradle
-        env:
-          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
-          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
-        run: |
           cd $EXTRACTED_DIR
+          echo "=== Directory contents ==="
           ls -la
           chmod +x gradlew 2>/dev/null || true
           ls -la gradlew 2>/dev/null || echo "gradlew not found"
@@ -70,6 +67,7 @@ jobs:
             echo "No gradlew, checking for gradle"
             which gradle
           fi
+          echo "EXTRACTED_DIR=$EXTRACTED_DIR" >> $GITHUB_ENV
 
       - name: Build Ghidra
         env:
