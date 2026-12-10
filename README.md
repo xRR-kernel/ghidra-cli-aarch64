@@ -12,7 +12,7 @@ Automated GitHub Actions workflow to build Ghidra CLI (headless) for ARM64 (aarc
    - Go to **Actions** tab → **Build Ghidra CLI for aarch64** → **Run workflow**
    - Enter the Ghidra version and release date (defaults: `Ghidra_12.2_build` / `20261016`)
    - Click **Run workflow**
-4. **Download the artifact** from the workflow run or the **Releases** page
+4. **Download the artifact** from the workflow run (Artifacts section) or the **Releases** page
 
 ### Pre-built Releases
 
@@ -22,7 +22,6 @@ Check the [Releases](../../releases) page for pre-built aarch64 distributions.
 
 The CLI distribution contains:
 - `ghidra-cli` - Full CLI wrapper for headless analysis
-- `analyze` - Simplified analyzer script
 - Core Ghidra modules (Framework, Features, Processors)
 - All standard extensions
 - Support libraries compiled for aarch64
@@ -35,7 +34,7 @@ tar -xzf ghidra-cli-Ghidra_12.2_build-20261016-aarch64-linux.tar.gz
 cd ghidra-cli-*
 
 # Basic headless analysis
-./analyze /path/to/project MyProject -import /path/to/binary -postScript MyScript.java
+./ghidra-cli /path/to/project MyProject -import /path/to/binary -postScript MyScript.java
 
 # Full CLI with all options
 ./ghidra-cli /path/to/project MyProject -import /path/to/binary \
@@ -62,9 +61,14 @@ cd ghidra
 ## Workflow Details
 
 - **Runner:** `ubuntu-latest` with QEMU ARM64 emulation (works on free GitHub plans)
-- **JDK:** Temurin 21 (ARM64)
+- **JDK:** Temurin 21 (ARM64, manually installed)
+- **QEMU:** `qemu-user-binfmt` for ARM64 binary execution
 - **Build time:** ~2-4 hours (emulation overhead)
 - **Output:** `ghidra-cli-<version>-aarch64-linux.tar.gz`
+
+## How It Works
+
+The workflow uses a GitHub Actions quirk: it includes `github/codeql-action/init@v3` as the first step to ensure the workflow YAML parses correctly on GitHub's infrastructure. The actual build runs entirely via `run:` steps with manual QEMU setup.
 
 ## Customization
 
@@ -77,4 +81,4 @@ Edit `.github/workflows/build-aarch64.yml` to:
 ## License
 
 Ghidra is released under the [Apache 2.0 License](https://github.com/NationalSecurityAgency/ghidra/blob/master/LICENSE).
-This build configuration is provided as-is.# Trigger workflow
+This build configuration is provided as-is.
