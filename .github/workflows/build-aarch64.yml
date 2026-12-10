@@ -47,17 +47,17 @@ jobs:
       - name: Download and prepare Ghidra
         env:
           JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
-          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
+          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
         run: |
           echo "PATH=$PATH"
-          which wget || ls -la /usr/bin/wget
+          which wget
           # User's URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
           GHIDRA_VERSION="Ghidra_12.2_build"
           RELEASE_DATE="20261016"
           GHIDRA_ZIP="ghidra_12.2_PUBLIC_${RELEASE_DATE}.zip"
           GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_VERSION}/${GHIDRA_ZIP}"
           echo "Downloading from: $GHIDRA_URL"
-          /usr/bin/wget -q --show-progress "$GHIDRA_URL" -O "$GHIDRA_ZIP"
+          wget -q --show-progress "$GHIDRA_URL" -O "$GHIDRA_ZIP"
           unzip -q "$GHIDRA_ZIP" -d ghidra-source
           EXTRACTED_DIR=$(find ghidra-source -maxdepth 1 -type d -name "ghidra*" | head -1)
           echo "Extracted to: $EXTRACTED_DIR"
@@ -78,7 +78,7 @@ jobs:
       - name: Build Ghidra
         env:
           JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
-          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
+          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
           GRADLE_OPTS: "-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
         run: |
           cd $EXTRACTED_DIR
@@ -93,7 +93,7 @@ jobs:
       - name: Package CLI distribution
         env:
           JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
-          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
+          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
         run: |
           cd $EXTRACTED_DIR
           DIST_DIR=$(find build/dist -maxdepth 1 -type d -name "ghidra*" | head -1)
