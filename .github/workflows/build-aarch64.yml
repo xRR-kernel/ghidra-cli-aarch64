@@ -1,31 +1,16 @@
 name: Build Ghidra CLI for aarch64
 
 on:
-  workflow_dispatch:
-    inputs:
-      ghidra_version:
-        description: 'Ghidra version to build'
-        required: true
-        default: 'Ghidra_12.2_build'
-      release_date:
-        description: 'Release date'
-        required: true
-        default: '20261016'
   push:
     branches: [main, master]
 
 jobs:
   build:
-    name: Build Ghidra for aarch64 (QEMU)
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
-      - name: Trigger workflow parser
-        uses: github/codeql-action/init@v3
-        continue-on-error: true
-        with:
-          languages: cpp
-      - run: echo "Workflow parser triggered"
+      - uses: github/codeql-action/init@v3
+      - run: echo "Step 1"
       - name: Checkout repository
         run: |
           git clone --depth 1 https://github.com/${{ github.repository }}.git repo
@@ -59,8 +44,8 @@ jobs:
           PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
           GRADLE_OPTS: "-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
         run: |
-          GHIDRA_VERSION="${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}"
-          RELEASE_DATE="${{ github.event.inputs.release_date || '20261016' }}"
+          GHIDRA_VERSION="Ghidra_12.2_build"
+          RELEASE_DATE="20261016"
           GHIDRA_ZIP="ghidra_${GHIDRA_VERSION}_PUBLIC_${RELEASE_DATE}.zip"
           GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_VERSION}/${GHIDRA_ZIP}"
           echo "Downloading from: $GHIDRA_URL"
@@ -69,49 +54,6 @@ jobs:
           EXTRACTED_DIR=$(find ghidra-source -maxdepth 1 -type d -name "ghidra*" | head -1)
           echo "Extracted to: $EXTRACTED_DIR"
           cd $EXTRACTED_DIR
-          echo "Building Ghidra for aarch64 via QEMU (2-4 hours)..."
+          echo "Building Ghidra for aarch64 via QEMU..."
           java -version
           ./gradlew buildGhidra -PskipLint=true -PskipTests=true --no-daemon --stacktrace
-
-      - name: Package CLI distribution
-        env:
-          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
-          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
-        run: |
-          GHIDRA_VERSION="${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}"
-          cd $EXTRACTED_DIR
-          DIST_DIR=$(find build/dist -maxdepth 1 -type d -name "ghidra*" | head -1)
-          if [ ! -d "$DIST_DIR" ]; then
-            echo "ERROR: Build output not found!"
-            exit 1
-          fi
-          CLI_DIR="ghidra-cli-aarch64"
-          mkdir -p "$CLI_DIR"
-          cp -r "$DIST_DIR/"* "$CLI_DIR/"
-          cat > "$CLI_DIR/ghidra-cli" << 'EOF'
-#!/bin/bash
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export GHIDRA_INSTALL_DIR="$SCRIPT_DIR"
-JVM_OPTS=(-Xms256m -Xmx4g -Djava.awt.headless=true -Dghidra.headless=true)
-MODULE_PATH="$GHIDRA_INSTALL_DIR/Ghidra/Framework/Utility.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Generic.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Platform.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/SoftwareModeling.jar:$GHIDRA_INSTALL_DIR/Ghidra/Features/Base.jar:$GHIDRA_INSTALL_DIR/Ghidra/Features/Decompiler.jar:$GHIDRA_INSTALL_DIR/Ghidra/Processors/*.jar"
-for ext in "$GHIDRA_INSTALL_DIR/Extensions"/*/ghidra_*.jar; do [ -f "$ext" ] && MODULE_PATH="$MODULE_PATH:$ext"; done
-exec java "${JVM_OPTS[@]}" --module-path "$MODULE_PATH" --add-modules ghidra ghidra.app.util.headless.AnalyzeHeadless "$@"
-EOF
-          chmod +x "$CLI_DIR/ghidra-cli"
-          VERSION="${GHIDRA_VERSION//_/-}"
-          ARCHIVE_NAME="ghidra-cli-${VERSION}-aarch64-linux.tar.gz"
-          tar -czf "$ARCHIVE_NAME" "$CLI_DIR"
-          echo "ARCHIVE_PATH=$EXTRACTED_DIR/$ARCHIVE_NAME" >> $GITHUB_ENV
-          echo "Artifact created: $ARCHIVE_NAME"
-          ls -lh "$ARCHIVE_NAME"
-
-      - name: Verify artifact
-        run: |
-          if [ -f "$ARCHIVE_PATH" ]; then
-            echo "Artifact exists: $ARCHIVE_PATH"
-            ls -lh "$ARCHIVE_PATH"
-            echo "Ready for download from Actions artifacts"
-          else
-            echo "ERROR: Artifact not found!"
-            exit 1
-          fi
