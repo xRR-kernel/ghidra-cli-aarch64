@@ -31,3 +31,8 @@ jobs:
           sudo ln -sfn /usr/lib/jvm/jdk-21.0.5+11 /usr/lib/jvm/java-21-temurin-arm64
           echo "/usr/lib/jvm/java-21-temurin-arm64/bin" >> $GITHUB_PATH
           java -version
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip wget curl git python3 python3-venv build-essential gradle libx11-dev:arm64 libxext-dev:arm64 libxrender-dev:arm64 libxtst-dev:arm64 libxi-dev:arm64 libfreetype6-dev:arm64 libfontconfig1-dev:arm64
