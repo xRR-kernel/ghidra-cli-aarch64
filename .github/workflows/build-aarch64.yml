@@ -1,6 +1,16 @@
 name: Build Ghidra CLI for aarch64
 
 on:
+  workflow_dispatch:
+    inputs:
+      ghidra_version:
+        description: 'Ghidra version to build'
+        required: true
+        default: 'Ghidra_12.2_build'
+      release_date:
+        description: 'Release date'
+        required: true
+        default: '20261016'
   push:
     branches: [main, master]
 
@@ -49,8 +59,8 @@ jobs:
           PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
           GRADLE_OPTS: "-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
         run: |
-          GHIDRA_VERSION="Ghidra_12.2_build"
-          RELEASE_DATE="20261016"
+          GHIDRA_VERSION="${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}"
+          RELEASE_DATE="${{ github.event.inputs.release_date || '20261016' }}"
           GHIDRA_ZIP="ghidra_${GHIDRA_VERSION}_PUBLIC_${RELEASE_DATE}.zip"
           GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_VERSION}/${GHIDRA_ZIP}"
           echo "Downloading from: $GHIDRA_URL"
@@ -68,6 +78,7 @@ jobs:
           JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
           PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
         run: |
+          GHIDRA_VERSION="${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}"
           cd $EXTRACTED_DIR
           DIST_DIR=$(find build/dist -maxdepth 1 -type d -name "ghidra*" | head -1)
           if [ ! -d "$DIST_DIR" ]; then
@@ -87,7 +98,7 @@ for ext in "$GHIDRA_INSTALL_DIR/Extensions"/*/ghidra_*.jar; do [ -f "$ext" ] && 
 exec java "${JVM_OPTS[@]}" --module-path "$MODULE_PATH" --add-modules ghidra ghidra.app.util.headless.AnalyzeHeadless "$@"
 EOF
           chmod +x "$CLI_DIR/ghidra-cli"
-          VERSION="Ghidra-12.2-build"
+          VERSION="${GHIDRA_VERSION//_/-}"
           ARCHIVE_NAME="ghidra-cli-${VERSION}-aarch64-linux.tar.gz"
           tar -czf "$ARCHIVE_NAME" "$CLI_DIR"
           echo "ARCHIVE_PATH=$EXTRACTED_DIR/$ARCHIVE_NAME" >> $GITHUB_ENV
