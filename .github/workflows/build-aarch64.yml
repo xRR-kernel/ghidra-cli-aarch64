@@ -13,7 +13,6 @@ on:
         default: '20261016'
 
   schedule:
-    # Run weekly on Sundays at 2 AM UTC
     - cron: '0 2 * * 0'
 
   push:
@@ -32,7 +31,7 @@ jobs:
   build:
     name: Build Ghidra for aarch64 (QEMU)
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 300
 
     steps:
       - name: Checkout repository
@@ -43,17 +42,18 @@ jobs:
         with:
           platforms: arm64
 
-      - name: Setup JDK 21 (ARM64)
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-          architecture: 'arm64'
-          cache: 'gradle'
+      - name: Install ARM64 JDK 21 (Temurin)
+        run: |
+          # Download and install ARM64 JDK 21
+          JDK_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.5%2B11/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.5_11.tar.gz"
+          wget -q "$JDK_URL" -O jdk21-arm64.tar.gz
+          sudo tar -xzf jdk21-arm64.tar.gz -C /usr/lib/jvm/
+          sudo ln -sfn /usr/lib/jvm/jdk-21.0.5+11 /usr/lib/jvm/java-21-temurin-arm64
+          echo "/usr/lib/jvm/java-21-temurin-arm64/bin" >> $GITHUB_PATH
+          java -version
 
       - name: Install dependencies (ARM64)
         run: |
-          # Install QEMU user-mode for running ARM64 binaries
           sudo apt-get update
           sudo apt-get install -y \
             qemu-user-static \
@@ -71,10 +71,8 @@ jobs:
             libxtst-dev:arm64 \
             libxi-dev:arm64 \
             libfreetype6-dev:arm64 \
-            libfontconfig1-dev:arm64
-
-          # Verify ARM64 Java works
-          java -version
+            libfontconfig1-dev:arm64 \
+            gradle
 
       - name: Download Ghidra source
         id: download
@@ -88,20 +86,21 @@ jobs:
           echo "Extracting..."
           unzip -q "$GHIDRA_ZIP" -d ghidra-source
 
-          # Find the extracted directory
           EXTRACTED_DIR=$(find ghidra-source -maxdepth 1 -type d -name "ghidra*" | head -1)
           echo "Extracted to: $EXTRACTED_DIR"
           echo "extracted_dir=$EXTRACTED_DIR" >> $GITHUB_OUTPUT
 
       - name: Build Ghidra (ARM64 via QEMU)
         working-directory: ${{ steps.download.outputs.extracted_dir }}
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
+          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:${{ env.PATH }}
+          GRADLE_OPTS: "-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
         run: |
           echo "Building Ghidra for aarch64 via QEMU emulation..."
           echo "This will take 2-4 hours due to emulation overhead."
-
-          # Increase heap for QEMU overhead
-          export GRADLE_OPTS="-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
-
+          echo "JAVA_HOME=$JAVA_HOME"
+          java -version
           ./gradlew buildGhidra -PskipLint=true -PskipTests=true --no-daemon --stacktrace
 
       - name: Verify build output
@@ -110,7 +109,6 @@ jobs:
           echo "Checking build output..."
           ls -la build/dist/
 
-          # Find the built distribution
           DIST_DIR=$(find build/dist -maxdepth 1 -type d -name "ghidra*" | head -1)
           echo "Distribution directory: $DIST_DIR"
 
@@ -130,10 +128,8 @@ jobs:
           DIST_DIR="${{ steps.verify.outputs.dist_dir }}"
           CLI_DIR="ghidra-cli-aarch64"
 
-          # Create minimal CLI distribution
           mkdir -p "$CLI_DIR"
 
-          # Copy essential files for CLI usage
           cp -r "$DIST_DIR/ghidraRun" "$CLI_DIR/" 2>/dev/null || true
           cp -r "$DIST_DIR/support" "$CLI_DIR/" 2>/dev/null || true
           cp -r "$DIST_DIR/Ghidra" "$CLI_DIR/" 2>/dev/null || true
@@ -141,15 +137,11 @@ jobs:
           cp -r "$DIST_DIR/docs" "$CLI_DIR/" 2>/dev/null || true
           cp -r "$DIST_DIR/Extensions" "$CLI_DIR/" 2>/dev/null || true
 
-          # Create a wrapper script for headless/CLI usage
           cat > "$CLI_DIR/ghidra-cli" << 'EOF'
 #!/bin/bash
-# Ghidra CLI wrapper for headless operation
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export GHIDRA_INSTALL_DIR="$SCRIPT_DIR"
 
-# JVM options optimized for headless operation
 JVM_OPTS=(
   -Xms256m
   -Xmx4g
@@ -158,7 +150,6 @@ JVM_OPTS=(
   -Djava.util.logging.config.file="$GHIDRA_INSTALL_DIR/support/ghidra.logging.properties"
 )
 
-# Ghidra module path
 MODULE_PATH="$GHIDRA_INSTALL_DIR/Ghidra/Framework/Utility.jar:\
 $GHIDRA_INSTALL_DIR/Ghidra/Framework/Generic.jar:\
 $GHIDRA_INSTALL_DIR/Ghidra/Framework/Platform.jar:\
@@ -167,7 +158,6 @@ $GHIDRA_INSTALL_DIR/Ghidra/Features/Base.jar:\
 $GHIDRA_INSTALL_DIR/Ghidra/Features/Decompiler.jar:\
 $GHIDRA_INSTALL_DIR/Ghidra/Processors/*.jar"
 
-# Add extension jars
 for ext in "$GHIDRA_INSTALL_DIR/Extensions"/*/ghidra_*.jar; do
   [ -f "$ext" ] && MODULE_PATH="$MODULE_PATH:$ext"
 done
@@ -179,11 +169,8 @@ exec java "${JVM_OPTS[@]}" \
 EOF
           chmod +x "$CLI_DIR/ghidra-cli"
 
-          # Also create a simple analyzer script
           cat > "$CLI_DIR/analyze" << 'EOF'
 #!/bin/bash
-# Simplified headless analyzer
-
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 "$SCRIPT_DIR/ghidra-cli" "$@"
 EOF
@@ -238,63 +225,17 @@ EOF
 
             ### Usage
             ```bash
-            # Extract
             tar -xzf ghidra-cli-*.tar.gz
             cd ghidra-cli-*
-
-            # Run headless analysis
             ./analyze <project_dir> <project_name> -import <binary> -postScript <script>
-
-            # Or use the full CLI
-            ./ghidra-cli <project_dir> <project_name> -import <binary> -postScript <script>
             ```
 
             ### Requirements
             - Java 21+ (Temurin/OpenJDK recommended)
             - Linux aarch64
 
-            Built automatically via GitHub Actions using QEMU ARM64 emulation on `ubuntu-latest`.
+            Built automatically via GitHub Actions using QEMU ARM64 emulation.
           draft: false
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  # Optional: Test the built CLI (runs natively on ARM64 if available, otherwise skipped)
-  test:
-    name: Test CLI (if ARM64 runner available)
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Download artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ghidra-cli-aarch64
-          path: cli-dist
-
-      - name: Check for ARM64 runner
-        id: check_arch
-        run: |
-          ARCH=$(uname -m)
-          echo "Current architecture: $ARCH"
-          if [[ "$ARCH" == "aarch64" || "$ARCH" == "arm64" ]]; then
-            echo "is_arm64=true" >> $GITHUB_OUTPUT
-          else
-            echo "is_arm64=false" >> $GITHUB_OUTPUT
-            echo "Skipping native test (running on x64)"
-          fi
-
-      - name: Extract and test (ARM64 only)
-        if: steps.check_arch.outputs.is_arm64 == 'true'
-        run: |
-          cd cli-dist
-          tar -xzf ghidra-cli-*.tar.gz
-          cd ghidra-cli-*
-
-          # Test that the script runs
-          ./ghidra-cli --help 2>&1 | head -20 || true
-
-          # Check Java version
-          java -version
-
-          echo "CLI test completed on native ARM64"
