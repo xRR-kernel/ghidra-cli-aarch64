@@ -16,3 +16,9 @@ jobs:
           mv repo/* .
           mv repo/.* . 2>/dev/null || true
           rm -rf repo
+
+      - name: Set up QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user-binfmt binfmt-support
+          sudo update-binfmts --enable qemu-aarch64
