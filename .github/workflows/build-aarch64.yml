@@ -22,3 +22,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y qemu-user-binfmt binfmt-support
           sudo update-binfmts --enable qemu-aarch64
+
+      - name: Install ARM64 JDK 21
+        run: |
+          JDK_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.5%2B11/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.5_11.tar.gz"
+          wget -q "$JDK_URL" -O jdk21-arm64.tar.gz
+          sudo tar -xzf jdk21-arm64.tar.gz -C /usr/lib/jvm/
+          sudo ln -sfn /usr/lib/jvm/jdk-21.0.5+11 /usr/lib/jvm/java-21-temurin-arm64
+          echo "/usr/lib/jvm/java-21-temurin-arm64/bin" >> $GITHUB_PATH
+          java -version
