@@ -48,24 +48,15 @@ jobs:
         run: |
           sudo apt-get install -y gradle
 
-      - name: Download and prepare Ghidra
+      - name: Clone Ghidra source (Ghidra_12.2_build tag)
         env:
           JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
           PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
           QEMU_LD_PREFIX: /usr/aarch64-linux-gnu
         run: |
-          echo "PATH=$PATH"
-          which wget
-          # User's URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
-          GHIDRA_VERSION="Ghidra_12.2_build"
-          RELEASE_DATE="20261016"
-          GHIDRA_ZIP="ghidra_12.2_PUBLIC_${RELEASE_DATE}.zip"
-          GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_VERSION}/${GHIDRA_ZIP}"
-          echo "Downloading from: $GHIDRA_URL"
-          wget -q --show-progress "$GHIDRA_URL" -O "$GHIDRA_ZIP"
-          unzip -q "$GHIDRA_ZIP" -d ghidra-source
-          EXTRACTED_DIR=$(find ghidra-source -maxdepth 1 -type d -name "ghidra*" | head -1)
-          echo "Extracted to: $EXTRACTED_DIR"
+          # Clone Ghidra source from GitHub (not binary release)
+          git clone --depth 1 --branch Ghidra_12.2_build https://github.com/NationalSecurityAgency/ghidra.git ghidra-source
+          EXTRACTED_DIR=ghidra-source
           cd $EXTRACTED_DIR
           echo "=== Directory contents ==="
           ls -la
