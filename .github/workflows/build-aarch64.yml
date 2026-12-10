@@ -1,16 +1,6 @@
 name: Build Ghidra CLI for aarch64
 
 on:
-  workflow_dispatch:
-    inputs:
-      ghidra_version:
-        description: 'Ghidra version to build'
-        required: true
-        default: 'Ghidra_12.2_build'
-      release_date:
-        description: 'Release date'
-        required: true
-        default: '20261016'
   push:
     branches: [main, master]
 
@@ -31,7 +21,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y qemu-user-binfmt binfmt-support
-          # Register QEMU binary formats
           sudo update-binfmts --enable qemu-aarch64
 
       - name: Install ARM64 JDK 21
@@ -51,8 +40,8 @@ jobs:
       - name: Download Ghidra source
         id: download
         run: |
-          GHIDRA_VERSION="${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}"
-          RELEASE_DATE="${{ github.event.inputs.release_date || '20261016' }}"
+          GHIDRA_VERSION="Ghidra_12.2_build"
+          RELEASE_DATE="20261016"
           GHIDRA_ZIP="ghidra_${GHIDRA_VERSION}_PUBLIC_${RELEASE_DATE}.zip"
           GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_VERSION}/${GHIDRA_ZIP}"
           echo "Downloading from: $GHIDRA_URL"
@@ -95,15 +84,13 @@ for ext in "$GHIDRA_INSTALL_DIR/Extensions"/*/ghidra_*.jar; do [ -f "$ext" ] && 
 exec java "${JVM_OPTS[@]}" --module-path "$MODULE_PATH" --add-modules ghidra ghidra.app.util.headless.AnalyzeHeadless "$@"
 EOF
           chmod +x "$CLI_DIR/ghidra-cli"
-          GHIDRA_VERSION="${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}"
-          VERSION="${GHIDRA_VERSION//_/-}"
+          VERSION="Ghidra-12.2-build"
           ARCHIVE_NAME="ghidra-cli-${VERSION}-aarch64-linux.tar.gz"
           tar -czf "$ARCHIVE_NAME" "$CLI_DIR"
           echo "archive_path=$(pwd)/$ARCHIVE_NAME" >> $GITHUB_OUTPUT
 
-      - name: Upload artifact
+      - name: Verify artifact
         run: |
-          # Manual upload - just verify the artifact exists
           ARCHIVE_PATH="${{ steps.download.outputs.extracted_dir }}/${{ steps.package.outputs.archive_path }}"
           if [ -f "$ARCHIVE_PATH" ]; then
             echo "Artifact exists: $ARCHIVE_PATH"
