@@ -8,10 +8,5 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        run: |
-          git clone --depth 1 https://github.com/${{ github.repository }}.git repo
-          mv repo/* .
-          mv repo/.* . 2>/dev/null || true
-      - run: echo "Step 1: Manual checkout done"
-        working-directory: .
+      - run: echo "Step 1"
+      - run: echo "Step 2"
