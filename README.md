@@ -61,9 +61,9 @@ cd ghidra
 
 ## Workflow Details
 
-- **Runner:** `ubuntu-24.04-arm` (GitHub's native ARM64 runners)
-- **JDK:** Temurin 21
-- **Build time:** ~60-120 minutes
+- **Runner:** `ubuntu-latest` with QEMU ARM64 emulation (works on free GitHub plans)
+- **JDK:** Temurin 21 (ARM64)
+- **Build time:** ~2-4 hours (emulation overhead)
 - **Output:** `ghidra-cli-<version>-aarch64-linux.tar.gz`
 
 ## Customization
