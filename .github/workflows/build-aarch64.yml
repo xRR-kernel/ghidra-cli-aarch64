@@ -38,7 +38,11 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y unzip wget curl git python3 python3-venv build-essential gradle || true
+          sudo apt-get install -y wget unzip curl git python3 python3-venv build-essential
+
+      - name: Install Gradle
+        run: |
+          sudo apt-get install -y gradle
 
       - name: Download and prepare Ghidra
         env:
