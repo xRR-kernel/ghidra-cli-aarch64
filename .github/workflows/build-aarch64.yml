@@ -9,4 +9,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - run: echo "Step 1"
-      - run: echo "Step 2"
+      - run: git clone --depth 1 https://github.com/${{ github.repository }}.git repo && echo "Cloned"
