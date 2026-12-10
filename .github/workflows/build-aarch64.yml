@@ -8,5 +8,5 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
+      - run: git clone https://github.com/xRR-kernel/ghidra-cli-aarch64.git . && echo "Cloned"
       - run: echo "Step 1: Checkout done"
