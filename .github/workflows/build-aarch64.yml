@@ -37,7 +37,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y unzip wget curl git python3 python3-venv build-essential gradle libx11-dev:arm64 libxext-dev:arm64 libxrender-dev:arm64 libxtst-dev:arm64 libxi-dev:arm64 libfreetype6-dev:arm64 libfontconfig1-dev:arm64
 
-      - name: Download Ghidra source
+      - name: Download and build
         run: |
           GHIDRA_VERSION="Ghidra_12.2_build"
           RELEASE_DATE="20261016"
@@ -48,23 +48,15 @@ jobs:
           unzip -q "$GHIDRA_ZIP" -d ghidra-source
           EXTRACTED_DIR=$(find ghidra-source -maxdepth 1 -type d -name "ghidra*" | head -1)
           echo "Extracted to: $EXTRACTED_DIR"
-          echo "EXTRACTED_DIR=$EXTRACTED_DIR" >> $GITHUB_ENV
-
-      - name: Build Ghidra
-        env:
-          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
-          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
-          GRADLE_OPTS: "-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
-        run: |
           cd $EXTRACTED_DIR
+          export JAVA_HOME=/usr/lib/jvm/java-21-temurin-arm64
+          export PATH=/usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
+          export GRADLE_OPTS="-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
           echo "Building Ghidra for aarch64 via QEMU..."
           java -version
           ./gradlew buildGhidra -PskipLint=true -PskipTests=true --no-daemon --stacktrace
 
-      - name: Verify and package
-        env:
-          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
-          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
+      - name: Package and verify
         run: |
           cd $EXTRACTED_DIR
           DIST_DIR=$(find build/dist -maxdepth 1 -type d -name "ghidra*" | head -1)
@@ -88,14 +80,5 @@ EOF
           VERSION="Ghidra-12.2-build"
           ARCHIVE_NAME="ghidra-cli-${VERSION}-aarch64-linux.tar.gz"
           tar -czf "$ARCHIVE_NAME" "$CLI_DIR"
-          echo "ARCHIVE_PATH=$EXTRACTED_DIR/$ARCHIVE_NAME" >> $GITHUB_ENV
-
-      - name: Verify artifact
-        run: |
-          if [ -f "$ARCHIVE_PATH" ]; then
-            echo "Artifact exists: $ARCHIVE_PATH"
-            ls -lh "$ARCHIVE_PATH"
-          else
-            echo "ERROR: Artifact not found!"
-            exit 1
-          fi
+          echo "Artifact: $EXTRACTED_DIR/$ARCHIVE_NAME"
+          ls -lh "$EXTRACTED_DIR/$ARCHIVE_NAME"
