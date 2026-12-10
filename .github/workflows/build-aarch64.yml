@@ -10,3 +10,9 @@ jobs:
     steps:
       - uses: github/codeql-action/init@v3
       - run: echo "Step 1"
+      - name: Checkout repository
+        run: |
+          git clone --depth 1 https://github.com/${{ github.repository }}.git repo
+          mv repo/* .
+          mv repo/.* . 2>/dev/null || true
+          rm -rf repo
