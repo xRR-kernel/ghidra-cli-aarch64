@@ -42,9 +42,10 @@ jobs:
 
       - name: Download Ghidra source
         run: |
+          # User's URL: https://github.com/NationalSecurityAgency/ghidra/releases/download/Ghidra_12.2_build/ghidra_12.2_PUBLIC_20261016.zip
           GHIDRA_VERSION="Ghidra_12.2_build"
           RELEASE_DATE="20261016"
-          GHIDRA_ZIP="ghidra_${GHIDRA_VERSION}_PUBLIC_${RELEASE_DATE}.zip"
+          GHIDRA_ZIP="ghidra_12.2_PUBLIC_${RELEASE_DATE}.zip"
           GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_VERSION}/${GHIDRA_ZIP}"
           echo "Downloading from: $GHIDRA_URL"
           wget -q --show-progress "$GHIDRA_URL" -O "$GHIDRA_ZIP"
@@ -62,7 +63,6 @@ jobs:
           ls -la
           chmod +x gradlew 2>/dev/null || true
           ls -la gradlew 2>/dev/null || echo "gradlew not found"
-          # Check if gradle wrapper exists
           if [ -f gradlew ]; then
             echo "gradlew found"
             head -20 gradlew
@@ -80,7 +80,6 @@ jobs:
           cd $EXTRACTED_DIR
           echo "Building Ghidra for aarch64 via QEMU (2-4 hours)..."
           java -version
-          # Try gradlew first, fallback to system gradle
           if [ -f gradlew ]; then
             bash ./gradlew buildGhidra -PskipLint=true -PskipTests=true --no-daemon --stacktrace
           else
@@ -103,7 +102,7 @@ jobs:
           cp -r "$DIST_DIR/"* "$CLI_DIR/"
           printf '#!/bin/bash\nSCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"\nexport GHIDRA_INSTALL_DIR="$SCRIPT_DIR"\nJVM_OPTS=(-Xms256m -Xmx4g -Djava.awt.headless=true -Dghidra.headless=true)\nMODULE_PATH="$GHIDRA_INSTALL_DIR/Ghidra/Framework/Utility.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Generic.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Platform.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/SoftwareModeling.jar:$GHIDRA_INSTALL_DIR/Ghidra/Features/Base.jar:$GHIDRA_INSTALL_DIR/Ghidra/Features/Decompiler.jar:$GHIDRA_INSTALL_DIR/Ghidra/Processors/*.jar"\nfor ext in "$GHIDRA_INSTALL_DIR/Extensions"/*/ghidra_*.jar; do [ -f "$ext" ] && MODULE_PATH="$MODULE_PATH:$ext"; done\nexec java "${JVM_OPTS[@]}" --module-path "$MODULE_PATH" --add-modules ghidra ghidra.app.util.headless.AnalyzeHeadless "$@"\n' > "$CLI_DIR/ghidra-cli"
           chmod +x "$CLI_DIR/ghidra-cli"
-          VERSION="Ghidra-12.2-build"
+          VERSION="Ghidra-12.2"
           ARCHIVE_NAME="ghidra-cli-${VERSION}-aarch64-linux.tar.gz"
           tar -czf "$ARCHIVE_NAME" "$CLI_DIR"
           echo "ARCHIVE_PATH=$EXTRACTED_DIR/$ARCHIVE_NAME" >> $GITHUB_ENV
