@@ -27,6 +27,8 @@ jobs:
           sudo update-binfmts --enable qemu-aarch64
           # Install aarch64 libc and libraries for QEMU user-mode emulation
           sudo apt-get install -y libc6-arm64-cross libstdc++6-arm64-cross
+          # Set QEMU library path for aarch64 libraries
+          echo "QEMU_LD_PREFIX=/usr/aarch64-linux-gnu" >> $GITHUB_ENV
 
       - name: Install ARM64 JDK 21
         run: |
@@ -50,6 +52,7 @@ jobs:
         env:
           JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
           PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          QEMU_LD_PREFIX: /usr/aarch64-linux-gnu
         run: |
           echo "PATH=$PATH"
           which wget
@@ -81,6 +84,7 @@ jobs:
         env:
           JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
           PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          QEMU_LD_PREFIX: /usr/aarch64-linux-gnu
           GRADLE_OPTS: "-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
         run: |
           cd $EXTRACTED_DIR
@@ -96,6 +100,7 @@ jobs:
         env:
           JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
           PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+          QEMU_LD_PREFIX: /usr/aarch64-linux-gnu
         run: |
           cd $EXTRACTED_DIR
           DIST_DIR=$(find build/dist -maxdepth 1 -type d -name "ghidra*" | head -1)
