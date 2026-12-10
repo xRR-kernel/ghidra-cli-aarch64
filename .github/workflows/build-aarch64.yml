@@ -40,11 +40,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y unzip wget curl git python3 python3-venv build-essential gradle || true
 
-      - name: Download and build Ghidra
-        env:
-          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
-          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
-          GRADLE_OPTS: "-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
+      - name: Download Ghidra source
         run: |
           GHIDRA_VERSION="Ghidra_12.2_build"
           RELEASE_DATE="20261016"
@@ -55,10 +51,41 @@ jobs:
           unzip -q "$GHIDRA_ZIP" -d ghidra-source
           EXTRACTED_DIR=$(find ghidra-source -maxdepth 1 -type d -name "ghidra*" | head -1)
           echo "Extracted to: $EXTRACTED_DIR"
+          echo "EXTRACTED_DIR=$EXTRACTED_DIR" >> $GITHUB_ENV
+
+      - name: Prepare Gradle
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
+          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
+        run: |
+          cd $EXTRACTED_DIR
+          ls -la
+          chmod +x gradlew 2>/dev/null || true
+          ls -la gradlew 2>/dev/null || echo "gradlew not found"
+          # Check if gradle wrapper exists
+          if [ -f gradlew ]; then
+            echo "gradlew found"
+            head -20 gradlew
+          else
+            echo "No gradlew, checking for gradle"
+            which gradle
+          fi
+
+      - name: Build Ghidra
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
+          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:$PATH
+          GRADLE_OPTS: "-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
+        run: |
           cd $EXTRACTED_DIR
           echo "Building Ghidra for aarch64 via QEMU (2-4 hours)..."
           java -version
-          ./gradlew buildGhidra -PskipLint=true -PskipTests=true --no-daemon --stacktrace
+          # Try gradlew first, fallback to system gradle
+          if [ -f gradlew ]; then
+            bash ./gradlew buildGhidra -PskipLint=true -PskipTests=true --no-daemon --stacktrace
+          else
+            gradle buildGhidra -PskipLint=true -PskipTests=true --no-daemon --stacktrace
+          fi
 
       - name: Package CLI distribution
         env:
