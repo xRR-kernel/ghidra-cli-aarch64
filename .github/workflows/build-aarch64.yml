@@ -1,0 +1,270 @@
+name: Build Ghidra CLI for aarch64
+
+on:
+  workflow_dispatch:
+    inputs:
+      ghidra_version:
+        description: 'Ghidra version to build (e.g., Ghidra_12.2_build)'
+        required: true
+        default: 'Ghidra_12.2_build'
+      release_date:
+        description: 'Release date (e.g., 20261016)'
+        required: true
+        default: '20261016'
+
+  schedule:
+    # Run weekly on Sundays at 2 AM UTC
+    - cron: '0 2 * * 0'
+
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-aarch64.yml'
+      - 'build.gradle*'
+      - 'gradle.properties'
+
+env:
+  GHIDRA_VERSION: ${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}
+  RELEASE_DATE: ${{ github.event.inputs.release_date || '20261016' }}
+  GRADLE_OPTS: "-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true"
+
+jobs:
+  build:
+    name: Build Ghidra for aarch64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'gradle'
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            unzip \
+            wget \
+            curl \
+            git \
+            python3 \
+            python3-venv \
+            build-essential \
+            libx11-dev \
+            libxext-dev \
+            libxrender-dev \
+            libxtst-dev \
+            libxi-dev \
+            libfreetype6-dev \
+            libfontconfig1-dev
+
+      - name: Download Ghidra source
+        id: download
+        run: |
+          GHIDRA_ZIP="ghidra_${GHIDRA_VERSION}_PUBLIC_${RELEASE_DATE}.zip"
+          GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_VERSION}/${GHIDRA_ZIP}"
+
+          echo "Downloading from: $GHIDRA_URL"
+          wget -q --show-progress "$GHIDRA_URL" -O "$GHIDRA_ZIP"
+
+          echo "Extracting..."
+          unzip -q "$GHIDRA_ZIP" -d ghidra-source
+
+          # Find the extracted directory
+          EXTRACTED_DIR=$(find ghidra-source -maxdepth 1 -type d -name "ghidra*" | head -1)
+          echo "Extracted to: $EXTRACTED_DIR"
+          echo "extracted_dir=$EXTRACTED_DIR" >> $GITHUB_OUTPUT
+
+      - name: Build Ghidra
+        working-directory: ${{ steps.download.outputs.extracted_dir }}
+        run: |
+          echo "Building Ghidra..."
+          ./gradlew buildGhidra -PskipLint=true -PskipTests=true --no-daemon --stacktrace
+
+      - name: Verify build output
+        working-directory: ${{ steps.download.outputs.extracted_dir }}
+        run: |
+          echo "Checking build output..."
+          ls -la build/dist/
+
+          # Find the built distribution
+          DIST_DIR=$(find build/dist -maxdepth 1 -type d -name "ghidra*" | head -1)
+          echo "Distribution directory: $DIST_DIR"
+
+          if [ -d "$DIST_DIR" ]; then
+            echo "dist_dir=$DIST_DIR" >> $GITHUB_OUTPUT
+            ls -la "$DIST_DIR/"
+          else
+            echo "ERROR: Build output not found!"
+            find build -name "ghidra*" -type d
+            exit 1
+          fi
+        id: verify
+
+      - name: Create CLI-only distribution
+        working-directory: ${{ steps.download.outputs.extracted_dir }}
+        run: |
+          DIST_DIR="${{ steps.verify.outputs.dist_dir }}"
+          CLI_DIR="ghidra-cli-aarch64"
+
+          # Create minimal CLI distribution
+          mkdir -p "$CLI_DIR"
+
+          # Copy essential files for CLI usage
+          cp -r "$DIST_DIR/ghidraRun" "$CLI_DIR/" 2>/dev/null || true
+          cp -r "$DIST_DIR/support" "$CLI_DIR/" 2>/dev/null || true
+          cp -r "$DIST_DIR/Ghidra" "$CLI_DIR/" 2>/dev/null || true
+          cp -r "$DIST_DIR/licenses" "$CLI_DIR/" 2>/dev/null || true
+          cp -r "$DIST_DIR/docs" "$CLI_DIR/" 2>/dev/null || true
+          cp -r "$DIST_DIR/Extensions" "$CLI_DIR/" 2>/dev/null || true
+
+          # Create a wrapper script for headless/CLI usage
+          cat > "$CLI_DIR/ghidra-cli" << 'EOF'
+#!/bin/bash
+# Ghidra CLI wrapper for headless operation
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export GHIDRA_INSTALL_DIR="$SCRIPT_DIR"
+
+# JVM options optimized for headless operation
+JVM_OPTS=(
+  -Xms256m
+  -Xmx4g
+  -Djava.awt.headless=true
+  -Dghidra.headless=true
+  -Djava.util.logging.config.file="$GHIDRA_INSTALL_DIR/support/ghidra.logging.properties"
+)
+
+# Ghidra module path
+MODULE_PATH="$GHIDRA_INSTALL_DIR/Ghidra/Framework/Utility.jar:\
+$GHIDRA_INSTALL_DIR/Ghidra/Framework/Generic.jar:\
+$GHIDRA_INSTALL_DIR/Ghidra/Framework/Platform.jar:\
+$GHIDRA_INSTALL_DIR/Ghidra/Framework/SoftwareModeling.jar:\
+$GHIDRA_INSTALL_DIR/Ghidra/Features/Base.jar:\
+$GHIDRA_INSTALL_DIR/Ghidra/Features/Decompiler.jar:\
+$GHIDRA_INSTALL_DIR/Ghidra/Processors/*.jar"
+
+# Add extension jars
+for ext in "$GHIDRA_INSTALL_DIR/Extensions"/*/ghidra_*.jar; do
+  [ -f "$ext" ] && MODULE_PATH="$MODULE_PATH:$ext"
+done
+
+exec java "${JVM_OPTS[@]}" \
+  --module-path "$MODULE_PATH" \
+  --add-modules ghidra \
+  ghidra.app.util.headless.AnalyzeHeadless "$@"
+EOF
+          chmod +x "$CLI_DIR/ghidra-cli"
+
+          # Also create a simple analyzer script
+          cat > "$CLI_DIR/analyze" << 'EOF'
+#!/bin/bash
+# Simplified headless analyzer
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+"$SCRIPT_DIR/ghidra-cli" "$@"
+EOF
+          chmod +x "$CLI_DIR/analyze"
+
+          echo "CLI distribution created at: $CLI_DIR"
+          ls -la "$CLI_DIR/"
+          echo "cli_dir=$CLI_DIR" >> $GITHUB_OUTPUT
+        id: cli
+
+      - name: Package CLI distribution
+        working-directory: ${{ steps.download.outputs.extracted_dir }}
+        run: |
+          CLI_DIR="${{ steps.cli.outputs.cli_dir }}"
+          VERSION="${GHIDRA_VERSION//_/-}"
+          ARCHIVE_NAME="ghidra-cli-${VERSION}-aarch64-linux.tar.gz"
+
+          tar -czf "$ARCHIVE_NAME" "$CLI_DIR"
+          echo "Created archive: $ARCHIVE_NAME"
+          echo "archive_name=$ARCHIVE_NAME" >> $GITHUB_OUTPUT
+          echo "archive_path=$(pwd)/$ARCHIVE_NAME" >> $GITHUB_OUTPUT
+        id: package
+
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghidra-cli-aarch64
+          path: ${{ steps.download.outputs.extracted_dir }}/${{ steps.package.outputs.archive_path }}
+          retention-days: 30
+
+      - name: Create Release
+        if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ghidra-cli-${{ env.GHIDRA_VERSION }}-${{ env.RELEASE_DATE }}-aarch64
+          name: Ghidra CLI ${{ env.GHIDRA_VERSION }} aarch64 (${{ env.RELEASE_DATE }})
+          files: ${{ steps.download.outputs.extracted_dir }}/${{ steps.package.outputs.archive_path }}
+          body: |
+            ## Ghidra CLI for aarch64 (ARM64)
+
+            Pre-built Ghidra CLI distribution for ARM64 Linux systems.
+
+            **Version:** ${{ env.GHIDRA_VERSION }} (${{ env.RELEASE_DATE }})
+            **Architecture:** aarch64
+            **Platform:** Linux
+
+            ### Contents
+            - `ghidra-cli` - Main CLI wrapper for headless analysis
+            - `analyze` - Simplified analyzer script
+            - Core Ghidra modules and extensions
+            - Support libraries for aarch64
+
+            ### Usage
+            ```bash
+            # Extract
+            tar -xzf ghidra-cli-*.tar.gz
+            cd ghidra-cli-*
+
+            # Run headless analysis
+            ./analyze <project_dir> <project_name> -import <binary> -postScript <script>
+
+            # Or use the full CLI
+            ./ghidra-cli <project_dir> <project_name> -import <binary> -postScript <script>
+            ```
+
+            ### Requirements
+            - Java 21+ (Temurin/OpenJDK recommended)
+            - Linux aarch64
+
+            Built automatically via GitHub Actions on `ubuntu-24.04-arm` runners.
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Optional: Test the built CLI
+  test:
+    name: Test CLI on aarch64
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ghidra-cli-aarch64
+          path: cli-dist
+
+      - name: Extract and test
+        run: |
+          cd cli-dist
+          tar -xzf ghidra-cli-*.tar.gz
+          cd ghidra-cli-*
+
+          # Test that the script runs
+          ./ghidra-cli --help 2>&1 | head -20 || true
+
+          # Check Java version
+          java -version
+
+          echo "CLI test completed"

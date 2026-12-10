@@ -1,0 +1,31 @@
+# Build outputs
+build/
+dist/
+*.zip
+*.tar.gz
+ghidra-source/
+ghidra-cli-*/
+
+# Gradle
+.gradle/
+gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+hs_err_pid*
+
+# Temporary
+tmp/
+temp/
+*.tmp
