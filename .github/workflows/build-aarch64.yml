@@ -10,6 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: cpp
       - name: Checkout repository
         run: |
           git clone --depth 1 https://github.com/${{ github.repository }}.git repo
