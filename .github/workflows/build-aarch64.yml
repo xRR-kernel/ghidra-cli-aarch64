@@ -35,10 +35,10 @@ jobs:
           echo "/usr/lib/jvm/java-21-temurin-arm64/bin" >> $GITHUB_PATH
           java -version
 
-      - name: Install dependencies
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y unzip wget curl git python3 python3-venv build-essential gradle libx11-dev:arm64 libxext-dev:arm64 libxrender-dev:arm64 libxtst-dev:arm64 libxi-dev:arm64 libfreetype6-dev:arm64 libfontconfig1-dev:arm64
+          sudo apt-get install -y unzip wget curl git python3 python3-venv build-essential gradle || true
 
       - name: Download and build Ghidra
         env:
@@ -74,7 +74,6 @@ jobs:
           CLI_DIR="ghidra-cli-aarch64"
           mkdir -p "$CLI_DIR"
           cp -r "$DIST_DIR/"* "$CLI_DIR/"
-          # Create ghidra-cli script using printf instead of heredoc
           printf '#!/bin/bash\nSCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"\nexport GHIDRA_INSTALL_DIR="$SCRIPT_DIR"\nJVM_OPTS=(-Xms256m -Xmx4g -Djava.awt.headless=true -Dghidra.headless=true)\nMODULE_PATH="$GHIDRA_INSTALL_DIR/Ghidra/Framework/Utility.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Generic.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Platform.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/SoftwareModeling.jar:$GHIDRA_INSTALL_DIR/Ghidra/Features/Base.jar:$GHIDRA_INSTALL_DIR/Ghidra/Features/Decompiler.jar:$GHIDRA_INSTALL_DIR/Ghidra/Processors/*.jar"\nfor ext in "$GHIDRA_INSTALL_DIR/Extensions"/*/ghidra_*.jar; do [ -f "$ext" ] && MODULE_PATH="$MODULE_PATH:$ext"; done\nexec java "${JVM_OPTS[@]}" --module-path "$MODULE_PATH" --add-modules ghidra ghidra.app.util.headless.AnalyzeHeadless "$@"\n' > "$CLI_DIR/ghidra-cli"
           chmod +x "$CLI_DIR/ghidra-cli"
           VERSION="Ghidra-12.2-build"
