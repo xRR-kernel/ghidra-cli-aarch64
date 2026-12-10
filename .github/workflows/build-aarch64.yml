@@ -15,6 +15,10 @@ on:
   push:
     branches: [master]
 
+env:
+  GHIDRA_VERSION: ${{ github.event.inputs.ghidra_version || 'Ghidra_12.2_build' }}
+  RELEASE_DATE: ${{ github.event.inputs.release_date || '20261016' }}
+
 jobs:
   build:
     name: Build Ghidra for aarch64 (QEMU)
@@ -30,5 +34,89 @@ jobs:
         with:
           platforms: arm64
 
-      - name: Test step
-        run: echo "Workflow parsed successfully"
+      - name: Install ARM64 JDK 21
+        run: |
+          JDK_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.5%2B11/OpenJDK21U-jdk_aarch64_linux_hotspot_21.0.5_11.tar.gz"
+          wget -q "$JDK_URL" -O jdk21-arm64.tar.gz
+          sudo tar -xzf jdk21-arm64.tar.gz -C /usr/lib/jvm/
+          sudo ln -sfn /usr/lib/jvm/jdk-21.0.5+11 /usr/lib/jvm/java-21-temurin-arm64
+          echo "/usr/lib/jvm/java-21-temurin-arm64/bin" >> $GITHUB_PATH
+          java -version
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            qemu-user-static \
+            binfmt-support \
+            unzip \
+            wget \
+            curl \
+            git \
+            python3 \
+            python3-venv \
+            build-essential \
+            libx11-dev:arm64 \
+            libxext-dev:arm64 \
+            libxrender-dev:arm64 \
+            libxtst-dev:arm64 \
+            libxi-dev:arm64 \
+            libfreetype6-dev:arm64 \
+            libfontconfig1-dev:arm64 \
+            gradle
+
+      - name: Download Ghidra source
+        id: download
+        run: |
+          GHIDRA_ZIP="ghidra_${GHIDRA_VERSION}_PUBLIC_${RELEASE_DATE}.zip"
+          GHIDRA_URL="https://github.com/NationalSecurityAgency/ghidra/releases/download/${GHIDRA_VERSION}/${GHIDRA_ZIP}"
+          echo "Downloading from: $GHIDRA_URL"
+          wget -q --show-progress "$GHIDRA_URL" -O "$GHIDRA_ZIP"
+          unzip -q "$GHIDRA_ZIP" -d ghidra-source
+          EXTRACTED_DIR=$(find ghidra-source -maxdepth 1 -type d -name "ghidra*" | head -1)
+          echo "Extracted to: $EXTRACTED_DIR"
+          echo "extracted_dir=$EXTRACTED_DIR" >> $GITHUB_OUTPUT
+
+      - name: Build Ghidra
+        working-directory: ${{ steps.download.outputs.extracted_dir }}
+        env:
+          JAVA_HOME: /usr/lib/jvm/java-21-temurin-arm64
+          PATH: /usr/lib/jvm/java-21-temurin-arm64/bin:${{ env.PATH }}
+          GRADLE_OPTS: "-Xmx6g -Dorg.gradle.daemon=false -Dorg.gradle.parallel=true -Dorg.gradle.workers.max=2"
+        run: |
+          echo "Building Ghidra for aarch64 via QEMU..."
+          java -version
+          ./gradlew buildGhidra -PskipLint=true -PskipTests=true --no-daemon --stacktrace
+
+      - name: Verify and package
+        working-directory: ${{ steps.download.outputs.extracted_dir }}
+        run: |
+          DIST_DIR=$(find build/dist -maxdepth 1 -type d -name "ghidra*" | head -1)
+          if [ ! -d "$DIST_DIR" ]; then
+            echo "ERROR: Build output not found!"
+            exit 1
+          fi
+          CLI_DIR="ghidra-cli-aarch64"
+          mkdir -p "$CLI_DIR"
+          cp -r "$DIST_DIR/"* "$CLI_DIR/"
+          cat > "$CLI_DIR/ghidra-cli" << 'EOF'
+#!/bin/bash
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export GHIDRA_INSTALL_DIR="$SCRIPT_DIR"
+JVM_OPTS=(-Xms256m -Xmx4g -Djava.awt.headless=true -Dghidra.headless=true)
+MODULE_PATH="$GHIDRA_INSTALL_DIR/Ghidra/Framework/Utility.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Generic.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/Platform.jar:$GHIDRA_INSTALL_DIR/Ghidra/Framework/SoftwareModeling.jar:$GHIDRA_INSTALL_DIR/Ghidra/Features/Base.jar:$GHIDRA_INSTALL_DIR/Ghidra/Features/Decompiler.jar:$GHIDRA_INSTALL_DIR/Ghidra/Processors/*.jar"
+for ext in "$GHIDRA_INSTALL_DIR/Extensions"/*/ghidra_*.jar; do [ -f "$ext" ] && MODULE_PATH="$MODULE_PATH:$ext"; done
+exec java "${JVM_OPTS[@]}" --module-path "$MODULE_PATH" --add-modules ghidra ghidra.app.util.headless.AnalyzeHeadless "$@"
+EOF
+          chmod +x "$CLI_DIR/ghidra-cli"
+          VERSION="${GHIDRA_VERSION//_/-}"
+          ARCHIVE_NAME="ghidra-cli-${VERSION}-aarch64-linux.tar.gz"
+          tar -czf "$ARCHIVE_NAME" "$CLI_DIR"
+          echo "archive_path=$(pwd)/$ARCHIVE_NAME" >> $GITHUB_OUTPUT
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghidra-cli-aarch64
+          path: ${{ steps.download.outputs.extracted_dir }}/${{ steps.verify_and_package.outputs.archive_path }}
+          retention-days: 30
